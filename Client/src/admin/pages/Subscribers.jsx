@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Download, Trash2 } from "lucide-react";
 import Swal from "../../lib/alerts";
-import { supabase } from "../../lib/supabase";
+import { api } from "../../lib/api";
 import { formatDate } from "../utils";
 
 export default function Subscribers() {
@@ -14,16 +14,12 @@ export default function Subscribers() {
     setLoading(true);
     setError("");
 
-    const { data, error: loadError } = await supabase
-      .from("newsletter_subscribers")
-      .select("id, email, created_at")
-      .order("created_at", { ascending: false });
-
-    if (loadError) {
+    try {
+      const { subscribers } = await api.get("/admin/subscribers");
+      setRows(subscribers || []);
+    } catch (loadError) {
       setError(loadError.message);
       setRows([]);
-    } else {
-      setRows(data || []);
     }
 
     setLoading(false);
@@ -43,16 +39,12 @@ export default function Subscribers() {
 
     if (!isConfirmed) return;
 
-    const { error: deleteError } = await supabase
-      .from("newsletter_subscribers")
-      .delete()
-      .eq("id", row.id);
-
-    if (deleteError) {
-      Swal.fire("Failed", deleteError.message, "error");
-    } else {
+    try {
+      await api.delete(`/admin/subscribers/${row.id}`);
       await Swal.fire("Removed!", "Subscriber removed successfully.", "success");
       load();
+    } catch (deleteError) {
+      Swal.fire("Failed", deleteError.message, "error");
     }
   };
 

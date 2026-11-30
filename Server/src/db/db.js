@@ -1,15 +1,24 @@
-import dns from 'node:dns/promises'
-dns.setServers(['1.1.1.1','8.8.8.8'])
+import mongoose from "mongoose";
+import env from "../config/env.js";
 
-import mongoose from "mongoose"
-main().catch(err => console.log(err));
+// Expose `id` instead of `_id`/`__v` everywhere (client expects `id`).
+mongoose.set("toJSON", {
+  virtuals: true,
+  versionKey: false,
+  transform: (_doc, ret) => {
+    ret.id = String(ret._id);
+    delete ret._id;
+    delete ret.password;
+    return ret;
+  },
+});
 
-async function main() {
-  try{
-    await mongoose.connect('mongodb+srv://umrabadar55_db_user:VJXbAtGiYJkKj0cb@cluster0.bfhjuob.mongodb.net/users');
-  console.log("Connected to DB");
-  }catch(err){
-    console.log("Error connecting to DB", err);
+export default async function connectDB() {
+  try {
+    await mongoose.connect(env.mongoUri);
+    console.log("Connected to MongoDB");
+  } catch (err) {
+    console.error("MongoDB connection failed:", err.message);
+    process.exit(1);
   }
 }
-export default main

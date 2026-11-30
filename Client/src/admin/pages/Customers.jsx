@@ -1,6 +1,6 @@
 
 import { useEffect, useState } from "react";
-import { supabase } from "../../lib/supabase";
+import { api } from "../../lib/api";
 import { formatDate, money } from "../utils";
 
 export default function Customers() {
@@ -12,43 +12,13 @@ export default function Customers() {
     let active = true;
 
     async function loadCustomers() {
-      const [profiles, orders] = await Promise.all([
-        supabase
-          .from("profiless")
-          .select("id,full_name,phone,created_at")
-          .order("created_at", { ascending: false }),
-
-        supabase
-          .from("orders")
-          .select("user_id,total_amount,order_status"),
-      ]);
-
-      if (!active) return;
-
-      if (profiles.error || orders.error) {
-        setError((profiles.error || orders.error).message);
-        setLoading(false);
-        return;
+      try {
+        const { customers } = await api.get("/admin/customers");
+        if (active) setRows(customers);
+      } catch (loadError) {
+        if (active) setError(loadError.message);
       }
-
-      const stats = {};
-
-      orders.data
-        .filter((o) => o.order_status !== "cancelled")
-        .forEach((o) => {
-          const s = (stats[o.user_id] ||= { count: 0, spent: 0 });
-          s.count++;
-          s.spent += Number(o.total_amount);
-        });
-
-      setRows(
-        profiles.data.map((p) => ({
-          ...p,
-          ...(stats[p.id] || { count: 0, spent: 0 }),
-        }))
-      );
-
-      setLoading(false);
+      if (active) setLoading(false);
     }
 
     loadCustomers();

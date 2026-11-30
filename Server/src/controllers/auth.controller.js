@@ -1,77 +1,74 @@
-import userModel from "../models/users.model.js";
-import jwt from "jsonwebtoken"
-import bcrypt from "bcryptjs"
+import bcrypt from "bcryptjs";
+import User from "../models/user.model.js";
+import ApiError from "../utils/ApiError.js";
+import asyncHandler from "../utils/asyncHandler.js";
+import { EMAIL_RE, str } from "../utils/validate.js";
+import { issueToken, clearToken } from "../utils/token.js";
 
-async function registerUser(req, res) {
-   try {
-    const { username,email, password,role } = req.body;
+// POST /api/auth/register  { name|full_name, email, password, phone? }
+export const register = asyncHandler(async (req, res) => {
+  const full_name = str(req.body.name ?? req.body.full_name);
+  const email = str(req.body.email).toLowerCase();
+  const password = typeof req.body.password === "string" ? req.body.password : "";
 
-    const userAlreadyExists= await userModel.findOne({
-        $or:[
-            {username},
-            {email}
-        ]
-    })
+  if (!full_name) throw new ApiError(400, "Name is required.");
+  if (!EMAIL_RE.test(email)) throw new ApiError(400, "A valid email is required.");
+  if (password.length < 6) throw new ApiError(400, "Password must be at least 6 characters.");
+  if (await User.exists({ email })) throw new ApiError(409, "An account with this email already exists.");
 
-    if(userAlreadyExists){
-        return res.status(409).json({
-            message:"User Already Exists"
-        })
-    }
+  // Role is never taken from the request: new accounts are always customers.
+  const user = await User.create({
+    full_name,
+    email,
+    phone: str(req.body.phone) || undefined,
+    password: await bcrypt.hash(password, 10),
+  });
+  const token = issueToken(res, user);
+  res.status(201).json({ message: "Account created.", user, token });
+});
 
-    const hash = await bcrypt.hash(password, 10);
+// POST /api/auth/login  { email, password }
+export const login = asyncHandler(async (req, res) => {
+  const email = str(req.body.email).toLowerCase();
+  const password = typeof req.body.password === "string" ? req.body.password : "";
 
-    const user= await userModel.create({username,email, password:hash,role})
-    const token= jwt.sign({
-        id: user._id,
-        role: user.role
-    },"0ed127bf813f2f9224813e45631b1571")
+  const user = await User.findOne({ email }).select("+password");
+  // Same message for unknown email / wrong password so accounts can't be enumerated.
+  if (!user || !(await bcrypt.compare(password, user.password))) {
+    throw new ApiError(401, "Invalid email or password.");
+  }
+  const token = issueToken(res, user);
+  res.json({ message: "Signed in.", user, token });
+});
 
-    res.cookie("token",token)
+export const logout = (_req, res) => {
+  clearToken(res);
+  res.json({ message: "Signed out." });
+};
 
-    res.status(201).json({
-        message:"User created sucessfully",
-        user, token
-    })
-   } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: "Internal server error" });
-    
-   }
-}
+// GET /api/auth/me  -> profile (id, full_name, email, phone, avatar_url, role)
+export const me = (req, res) => res.json({ user: req.user });
 
-async function loginUser(req, res) {
-    const {username, email, password } = req.body;
-    const user = await userModel.findOne({
-        $or:[
-            {username},
-            {email}
-        ]
-    })
+// PATCH /api/auth/me  { full_name?, phone?, avatar_url? }
+export const updateMe = asyncHandler(async (req, res) => {
+  const { full_name, phone, avatar_url } = req.body;
+  if (full_name !== undefined) {
+    if (!str(full_name)) throw new ApiError(400, "Name cannot be empty.");
+    req.user.full_name = str(full_name);
+  }
+  if (phone !== undefined) req.user.phone = str(phone) || undefined;
+  if (avatar_url !== undefined) req.user.avatar_url = str(avatar_url) || undefined;
+  await req.user.save();
+  res.json({ user: req.user });
+});
 
-    if(!user){
-        return res.status(404).json({
-            message:"User not found"
-        })
-    }
-    const isPasswordValid = await bcrypt.compare(password, user.password);
-    if(!isPasswordValid){
-        return res.status(401).json({
-            message:"Invalid password"
-        })
-    }
-
-    const token= jwt.sign({
-        id: user._id,
-        role: user.role
-    },"0ed127bf813f2f9224813e45631b1571")
-
-    res.cookie("token",token)
-
-    res.status(200).json({
-        message:"User logged in sucessfully",
-        user, token
-    })
-
-}
-export { registerUser , loginUser}
+// PATCH /api/auth/password  { current_password, new_password }
+export const changePassword = asyncHandler(async (req, res) => {
+  const { current_password, new_password } = req.body;
+  if (typeof new_password !== "string" || new_password.length < 6) throw new ApiError(400, "New password must be at least 6 characters.");
+  const user = await User.findById(req.user._id).select("+password");
+  if (!(await bcrypt.compare(String(current_password ?? ""), user.password))) throw new ApiError(401, "Current password is incorrect.");
+  user.password = await bcrypt.hash(new_password, 10);
+  await user.save();
+  res.json({ message: "Password updated." });
+});

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { DollarSign, Package, ShoppingCart, Users, TriangleAlert, Clock } from "lucide-react";
-import { supabase } from "../../lib/supabase";
+import { api } from "../../lib/api";
 import { formatDate, money } from "../utils";
 
 const LOW_STOCK = 3;
@@ -13,26 +13,21 @@ export default function Dashboard() {
   useEffect(() => {
     let active = true;
     (async () => {
-      const [orders, products, customers] = await Promise.all([
-        supabase
-          .from("orders")
-          .select("id,full_name,total_amount,order_status,created_at")
-          .order("created_at", { ascending: false })
-          .limit(1000),
-        supabase.from("products").select("id,name,stock,is_active"),
-        supabase.from("profiless").select("id", { count: "exact", head: true }),
-      ]);
-      if (!active) return;
-      const failed = orders.error || products.error || customers.error;
-      if (failed) {
-        setError(failed.message);
-        return;
+      try {
+        const [orders, products, customers] = await Promise.all([
+          api.get("/admin/orders"),
+          api.get("/admin/products"),
+          api.get("/admin/customers"),
+        ]);
+        if (!active) return;
+        setData({
+          orders: orders.orders,
+          products: products.products,
+          customers: customers.customers.length,
+        });
+      } catch (loadError) {
+        if (active) setError(loadError.message);
       }
-      setData({
-        orders: orders.data,
-        products: products.data,
-        customers: customers.count || 0,
-      });
     })();
     return () => {
       active = false;

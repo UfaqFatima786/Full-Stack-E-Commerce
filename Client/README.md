@@ -27,7 +27,7 @@ The project is developed using React's component-based architecture, making the 
 - 🎞️ **GSAP Animations:** Animated home-page hero, scroll reveals, and product/category cards.
 - ✨ **tsParticles Background:** Lightweight decorative particles behind the home hero.
 - ♿ **Reduced Motion Support:** Animations and moving particles respect the system preference.
-- ☁️ **Supabase Backend:** Supabase Auth, product catalog, per-user cart/wishlist, orders, and newsletter subscriptions.
+- ☁️ **Express/MongoDB Backend:** JWT auth, product catalog, per-user cart/wishlist, orders, image uploads, and newsletter subscriptions.
 
 ## 🛠️ Tech Stack
 
@@ -42,19 +42,19 @@ The project is developed using React's component-based architecture, making the 
 | Lucide React | Modern icons |
 | GSAP + @gsap/react | Hero and scroll-triggered animations |
 | tsParticles | Decorative hero background |
-| Supabase | Authentication and persistent e-commerce data |
+| Express + MongoDB | Authentication, catalog, cart, orders, uploads |
 | Git & GitHub | Version control |
 
-## Supabase setup
+## Backend setup
 
-1. Copy `.env.example` to `.env.local` and set your Supabase project URL and public publishable/anon key. Never expose a `service_role` key in the React app.
-2. In Supabase SQL Editor, run `supabase/migrations/20261126000000_initial_schema.sql`. It creates or reuses the supplied UUID schema (`products`, `cart_items`, `wishlist`, `orders`, `order_items`, `addresses`, and the account table named `profiless`) and configures row-level security, signup profiles, and cart/order functions.
-3. Run `supabase/seed.sql` to add the original 26 product records and image URLs. Existing rows with the same product names are left untouched. Newly seeded demo products start with stock 10; adjust it to real inventory.
-4. Restart the Vite dev server and refresh the storefront.
+The store talks to the Express + MongoDB server in `../Server` (no Supabase).
 
-The supplied product schema has no size, rating, or sale-price columns, so the storefront does not request or store product sizes. Product images are loaded from `image_url`.
+1. Start the server (see `../Server/README.md`): `npm install`, fill `.env`, `npm run seed`, `npm run dev`.
+2. Copy `.env.example` to `.env` and set `VITE_API_URL` (default `http://localhost:3000/api`).
+3. `npm install && npm run dev` here, then open the site. Add the client URL to `CLIENT_URL` in the server `.env`.
+4. Admin panel: register an account, run `npm run make-admin -- your@email.com` in `Server`, then visit `/admin`.
 
-If newsletter signup returns a row-level security error, run `supabase/fixes/newsletter_insert_rls.sql` in the Supabase SQL Editor. Newsletter signup now uses INSERT (not UPSERT), so duplicate email submissions are handled without requiring newsletter read/update access.
+Product images are uploaded from the admin panel to the server (ImageKit if configured, otherwise `Server/uploads`).
 
 ## 🎨 Design Highlights
 

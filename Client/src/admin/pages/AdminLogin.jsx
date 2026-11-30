@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Crown, ShieldAlert } from "lucide-react";
-import { supabase } from "../../lib/supabase";
+import { api, setToken } from "../../lib/api";
 
-export default function AdminLogin({ user, onSignOut }) {
+export default function AdminLogin({ user, onSignOut, onLoggedIn }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -18,7 +18,7 @@ export default function AdminLogin({ user, onSignOut }) {
           <h2>No admin access</h2>
           <p>
             <b>{user.email}</b> is not an admin account. Ask the store owner to set
-            your role to <code>admin</code> in Supabase.
+            your role to <code>admin</code> in the database (run `npm run make-admin -- email` in the Server folder).
           </p>
           <button className="adm-btn" onClick={onSignOut}>Sign out</button>
           <Link to="/" className="adm-link">Back to store</Link>
@@ -31,12 +31,17 @@ export default function AdminLogin({ user, onSignOut }) {
     event.preventDefault();
     setError("");
     setBusy(true);
-    const { error: signInError } = await supabase.auth.signInWithPassword({
-      email: email.trim().toLowerCase(),
-      password,
-    });
+    try {
+      const { token } = await api.post("/auth/login", {
+        email: email.trim().toLowerCase(),
+        password,
+      });
+      setToken(token);
+      await onLoggedIn();
+    } catch (err) {
+      setError(err.message);
+    }
     setBusy(false);
-    if (signInError) setError(signInError.message);
   };
 
   return (

@@ -1,8 +1,6 @@
-import app from "./src/app.js"
-import connectDB from "./src/db/db.js"
-const port = 3000
-connectDB()
+import app from "./src/app.js";
+import connectDB from "./src/db/db.js";
+import env from "./src/config/env.js";
 
-app.listen(port, () => {
-    console.log(`Example app listening on port ${port}`)
-})
+await connectDB();
+app.listen(env.port, () => console.log(`API running on http://localhost:${env.port}`));

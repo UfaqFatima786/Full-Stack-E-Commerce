@@ -7,9 +7,7 @@ export default function ProductCard({ product }) {
   const { addToCart, toggleWishlist, isWishlisted } = useShop();
   const isDatabaseProduct =
     typeof product.id === "string" &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-      product.id,
-    );
+    /^[0-9a-f]{24}$/i.test(product.id);
   const outOfStock = product.stock !== undefined && Number(product.stock) <= 0;
 
   const handleAddToCart = async () => {
@@ -43,7 +41,7 @@ export default function ProductCard({ product }) {
           className={`wishlist-btn ${isWishlisted(product.id) ? "liked" : ""}`}
           onClick={handleToggleWishlist}
           disabled={!isDatabaseProduct}
-          title={!isDatabaseProduct ? "Run supabase/seed.sql to enable this product" : "Toggle wishlist"}
+          title={!isDatabaseProduct ? "Run `npm run seed` in Server to enable this product" : "Toggle wishlist"}
           aria-label="Toggle wishlist"
         >
           <Heart
@@ -57,7 +55,7 @@ export default function ProductCard({ product }) {
           disabled={!isDatabaseProduct || outOfStock}
           title={
             !isDatabaseProduct
-              ? "Run supabase/seed.sql to enable this product"
+              ? "Run `npm run seed` in Server to enable this product"
               : undefined
           }
         >

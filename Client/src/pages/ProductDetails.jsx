@@ -101,7 +101,7 @@ export default function ProductDetails() {
               }
               title={
                 typeof product.id !== "string"
-                  ? "Run supabase/seed.sql to enable this product"
+                  ? "Run `npm run seed` in Server to enable this product"
                   : undefined
               }
             >
@@ -114,7 +114,7 @@ export default function ProductDetails() {
               disabled={typeof product.id !== "string"}
               title={
                 typeof product.id !== "string"
-                  ? "Run supabase/seed.sql to enable this product"
+                  ? "Run `npm run seed` in Server to enable this product"
                   : undefined
               }
               aria-label="Toggle wishlist"

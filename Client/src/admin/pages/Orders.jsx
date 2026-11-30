@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Eye, X } from "lucide-react";
 import Swal from "../../lib/alerts";
-import { supabase } from "../../lib/supabase";
+import { api } from "../../lib/api";
 import { formatDate, money, ORDER_STATUSES, PAYMENT_STATUSES } from "../utils";
 
 export default function Orders() {
@@ -15,12 +15,12 @@ export default function Orders() {
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
-    const { data, error: loadError } = await supabase
-      .from("orders")
-      .select("*")
-      .order("created_at", { ascending: false });
-    if (loadError) setError(loadError.message);
-    else setOrders(data);
+    try {
+      const { orders: data } = await api.get("/admin/orders");
+      setOrders(data);
+    } catch (loadError) {
+      setError(loadError.message);
+    }
     setLoading(false);
   }, []);
 
@@ -32,26 +32,24 @@ export default function Orders() {
     setSelected(order);
     setItems([]);
     setDraft({ order_status: order.order_status, payment_status: order.payment_status });
-    const { data, error: itemsError } = await supabase
-      .from("order_items")
-      .select("*")
-      .eq("order_id", order.id);
-    if (itemsError) Swal.fire("Could not load items", itemsError.message, "error");
-    else setItems(data);
+    try {
+      const { items: data } = await api.get(`/admin/orders/${order.id}`);
+      setItems(data);
+    } catch (itemsError) {
+      Swal.fire("Could not load items", itemsError.message, "error");
+    }
   };
 
   const save = async () => {
     setSaving(true);
-    const { error: rpcError } = await supabase.rpc("admin_update_order", {
-      p_order_id: selected.id,
-      p_order_status: draft.order_status,
-      p_payment_status: draft.payment_status,
-    });
-    setSaving(false);
-    if (rpcError) {
+    try {
+      await api.patch(`/admin/orders/${selected.id}`, draft);
+    } catch (rpcError) {
+      setSaving(false);
       Swal.fire("Update failed", rpcError.message, "error");
       return;
     }
+    setSaving(false);
     setSelected(null);
     await load();
   };

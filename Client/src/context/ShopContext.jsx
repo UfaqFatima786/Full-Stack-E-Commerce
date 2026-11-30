@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { isSupabaseConfigured, supabase } from "../lib/supabase";
+import { api, getToken, setToken } from "../lib/api";
 import { ShopContext } from "./shopContext.js";
 import localCategories from "../data/categories.js";
 
@@ -20,10 +20,7 @@ const mapCartRow = (row) => ({
 });
 
 const isDatabaseProduct = (product) =>
-  typeof product?.id === "string" &&
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-    product.id,
-  );
+  typeof product?.id === "string" && /^[0-9a-f]{24}$/i.test(product.id);
 
 export const ShopProvider = ({ children }) => {
   const [products, setProducts] = useState([]);
@@ -31,29 +28,19 @@ export const ShopProvider = ({ children }) => {
   const [wishlist, setWishlist] = useState([]);
   const [authUser, setAuthUser] = useState(null);
   const [profile, setProfile] = useState(null);
-  const [authLoading, setAuthLoading] = useState(isSupabaseConfigured);
-  const [shopLoading, setShopLoading] = useState(isSupabaseConfigured);
-  const [shopError, setShopError] = useState(
-    isSupabaseConfigured
-      ? ""
-      : "Supabase is not configured. Add the project URL and publishable key to .env.local.",
-  );
+  const [authLoading, setAuthLoading] = useState(true);
+  const [shopLoading, setShopLoading] = useState(true);
+  const [shopError, setShopError] = useState("");
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState(null);
 
   const loadCatalog = async () => {
-    const { data, error } = await supabase
-      .from("products")
-      .select("id,name,description,price,category,image_url,stock,is_active")
-      .eq("is_active", true)
-      .order("created_at", { ascending: false });
-
-    if (error) throw error;
+    const { products: data } = await api.get("/products?limit=200");
 
     if (!data?.length) {
       setProducts(await loadLocalProducts());
       setShopError(
-        "No active products are visible from Supabase. Showing the original catalog; run the schema migration and supabase/seed.sql, then refresh.",
+        "No products found in the database. Run `npm run seed` in the Server folder (or add products from the admin panel), then refresh.",
       );
       return;
     }
@@ -61,143 +48,75 @@ export const ShopProvider = ({ children }) => {
     setProducts(data.map(mapProduct));
   };
 
-  const loadUserData = async (userId) => {
-    const { data: profileData, error: profileError } = await supabase
-      .from("profiless")
-      .select("id,full_name,phone,avatar_url")
-      .eq("id", userId)
-      .maybeSingle();
-    if (profileError) throw profileError;
-    if (!profileData) {
-      throw new Error(
-        "This is an old account. Please create a new account using Sign Up."
-      );
-    }
-
-    const [cartResult, wishlistResult] = await Promise.all([
-      supabase
-        .from("cart_items")
-        .select("product_id,quantity,products(*)")
-        .eq("user_id", userId),
-      supabase
-        .from("wishlist")
-        .select("product_id,products(*)")
-        .eq("user_id", userId),
+  const loadUserData = async () => {
+    const [{ user }, cartResult, wishlistResult] = await Promise.all([
+      api.get("/auth/me"),
+      api.get("/cart"),
+      api.get("/wishlist"),
     ]);
-    if (cartResult.error) throw cartResult.error;
-    if (wishlistResult.error) throw wishlistResult.error;
 
-    setCart(
-      (cartResult.data || [])
-        .filter((row) => row.products)
-        .map(mapCartRow)
-    );
-
-    setWishlist(
-      (wishlistResult.data || [])
-        .filter((row) => row.products)
-        .map((row) => mapProduct(row.products))
-    );
-
-    setProfile(profileData);
+    setAuthUser(user);
+    setProfile(user);
+    setCart(cartResult.items.map(mapCartRow));
+    setWishlist(wishlistResult.products.map(mapProduct));
   };
 
+  const resetUser = () => {
+    setToken(null);
+    setAuthUser(null);
+    setProfile(null);
+    setCart([]);
+    setWishlist([]);
+  };
 
   useEffect(() => {
-    if (!isSupabaseConfigured) return undefined;
-
     let active = true;
-    let subscription;
 
     const initialize = async () => {
       try {
         await loadCatalog();
-        const { data, error } = await supabase.auth.getSession();
-        if (error) throw error;
-
-        if (data.session) {
-          setAuthUser(data.session.user);
-          await loadUserData(data.session.user.id);
-        }
       } catch (error) {
-        if (active) {
-          if (
-            error.code === "PGRST205" ||
-            error.message?.includes("Could not find the table")
-          ) {
-            setProducts(await loadLocalProducts());
-            setShopError(
-              "Supabase products table is not ready. Showing the original catalog; run supabase/seed.sql after creating the tables.",
-            );
-          } else {
-            setShopError(error.message);
-          }
-        }
-      } finally {
-        if (active) {
-          setShopLoading(false);
-          setAuthLoading(false);
+        if (active) setShopError(error.message);
+      }
+
+      if (getToken()) {
+        try {
+          await loadUserData();
+        } catch (error) {
+          if (!active) return;
+          if (error.status === 401) resetUser();
+          else setShopError(error.message);
         }
       }
 
-      if (!active) return;
-
-      const { data } = supabase.auth.onAuthStateChange((event, session) => {
-        if (!active || event === "INITIAL_SESSION") return;
-
-        const user = session?.user || null;
-        setAuthUser(user);
-        setCart([]);
-        setWishlist([]);
-        setProfile(null);
-
-        if (user) {
-          window.setTimeout(() => {
-            if (active) {
-              loadUserData(user.id).catch((error) => {
-                if (active) setShopError(error.message);
-              });
-            }
-          }, 0);
-        }
-      });
-
-      subscription = data.subscription;
+      if (active) {
+        setShopLoading(false);
+        setAuthLoading(false);
+      }
     };
 
     initialize();
-
     return () => {
       active = false;
-      subscription?.unsubscribe();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const persistCartItem = async (product, quantity) => {
-    const { error } = await supabase.rpc("add_to_cart", {
-      p_product_id: product.id,
-      p_quantity: quantity,
-    });
-    if (error) throw error;
-  };
+  const persistCartItem = (product, quantity) =>
+    api.post("/cart/items", { product_id: product.id, quantity });
 
-  const executePendingAction = async (userId, action) => {
+  const executePendingAction = async (action) => {
     if (action.type === "cart") {
       await persistCartItem(action.product, action.quantity);
       return;
     }
-
-    const { error } = await supabase.from("wishlist").upsert(
-      { user_id: userId, product_id: action.product.id },
-      { onConflict: "user_id,product_id", ignoreDuplicates: true },
-    );
-    if (error) throw error;
+    await api.post("/wishlist", { product_id: action.product.id });
   };
 
   const addToCart = async (product, _size, quantity = 1) => {
     if (!isDatabaseProduct(product)) {
       throw new Error(
-        "This product is not in Supabase yet. Run supabase/seed.sql, then refresh the page.",
+        "This product is not in the database yet. Run `npm run seed` in the Server folder, then refresh the page.",
       );
     }
 
@@ -208,14 +127,14 @@ export const ShopProvider = ({ children }) => {
     }
 
     await persistCartItem(product, quantity);
-    await loadUserData(authUser.id);
+    await loadUserData();
     return true;
   };
 
   const toggleWishlist = async (product) => {
     if (!isDatabaseProduct(product)) {
       throw new Error(
-        "This product is not in Supabase yet. Run supabase/seed.sql, then refresh the page.",
+        "This product is not in the database yet. Run `npm run seed` in the Server folder, then refresh the page.",
       );
     }
 
@@ -225,96 +144,50 @@ export const ShopProvider = ({ children }) => {
       return false;
     }
 
-    const alreadyWishlisted = wishlist.some((item) => item.id === product.id);
-    const result = alreadyWishlisted
-      ? await supabase
-        .from("wishlist")
-        .delete()
-        .eq("user_id", authUser.id)
-        .eq("product_id", product.id)
-      : await supabase.from("wishlist").insert({
-        user_id: authUser.id,
-        product_id: product.id,
-      });
-
-    if (result.error) throw result.error;
-    await loadUserData(authUser.id);
+    if (wishlist.some((item) => item.id === product.id)) {
+      await api.delete(`/wishlist/${product.id}`);
+    } else {
+      await api.post("/wishlist", { product_id: product.id });
+    }
+    await loadUserData();
     return true;
   };
 
-
   const authenticate = async (mode, { name, email, password }) => {
-    if (!supabase) {
-      return {
-        ok: false,
-        message: "Supabase is not configured.",
-      };
-    }
-
-    const result =
-      mode === "signup"
-        ? await supabase.auth.signUp({
-          email: email.trim().toLowerCase(),
-          password,
-          options: {
-            data: { full_name: name.trim() },
-          },
-        })
-        : await supabase.auth.signInWithPassword({
-          email: email.trim().toLowerCase(),
-          password,
-        });
-
-    if (result.error) {
-      return {
-        ok: false,
-        message: result.error.message,
-      };
-    }
-
-    if (!result.data.session) {
-      return {
-        ok: true,
-        emailConfirmationRequired: true,
-      };
-    }
-
-    const user = result.data.session.user;
-
     try {
-      await loadUserData(user.id);
+      const result =
+        mode === "signup"
+          ? await api.post("/auth/register", {
+            name: name.trim(),
+            email: email.trim().toLowerCase(),
+            password,
+          })
+          : await api.post("/auth/login", {
+            email: email.trim().toLowerCase(),
+            password,
+          });
 
-      setAuthUser(user);
+      setToken(result.token);
+      await loadUserData();
 
       if (pendingAction) {
-        await executePendingAction(user.id, pendingAction);
-        await loadUserData(user.id);
+        await executePendingAction(pendingAction);
+        await loadUserData();
 
         const action = pendingAction.type;
         setPendingAction(null);
         setAuthModalOpen(false);
 
-        return { ok: true, user, action };
+        return { ok: true, user: result.user, action };
       }
 
       setAuthModalOpen(false);
-
-      return { ok: true, user, action: null };
+      return { ok: true, user: result.user, action: null };
     } catch (error) {
-      await supabase.auth.signOut();
-
-      setAuthUser(null);
-      setCart([]);
-      setWishlist([]);
-      setProfile(null);
-
-      return {
-        ok: false,
-        message: error.message,
-      };
+      resetUser();
+      return { ok: false, message: error.message };
     }
   };
-
 
   const closeAuthModal = () => {
     setAuthModalOpen(false);
@@ -322,61 +195,32 @@ export const ShopProvider = ({ children }) => {
   };
 
   const removeFromCart = async (productId) => {
-    const { error } = await supabase
-      .from("cart_items")
-      .delete()
-      .eq("user_id", authUser.id)
-      .eq("product_id", productId);
-    if (error) throw error;
-    await loadUserData(authUser.id);
+    await api.delete(`/cart/items/${productId}`);
+    await loadUserData();
   };
 
   const updateQuantity = async (productId, quantity) => {
     if (quantity < 1) return;
-
-    const { error } = await supabase
-      .from("cart_items")
-      .update({ quantity, updated_at: new Date().toISOString() })
-      .eq("user_id", authUser.id)
-      .eq("product_id", productId);
-    if (error) throw error;
-    await loadUserData(authUser.id);
+    await api.patch(`/cart/items/${productId}`, { quantity });
+    await loadUserData();
   };
 
   const placeOrder = async (form) => {
-    const { data, error } = await supabase.rpc("place_order", {
-      p_full_name: form.name,
-      p_email: form.email,
-      p_phone: form.phone,
-      p_address_line: form.address,
-      p_city: form.city,
-      p_state: form.state || null,
-      p_postal_code: form.postalCode || null,
-      p_country: form.country || "Pakistan",
-      p_notes: form.notes || null,
-    });
-
-    if (error) throw error;
-    await loadUserData(authUser.id);
-    return data;
+    const { order_id } = await api.post("/orders", form);
+    await loadUserData();
+    return order_id;
   };
 
   const subscribeNewsletter = async (email) => {
-    const { error } = await supabase.from("newsletter_subscribers").insert({
-      email: email.trim().toLowerCase(),
-    });
-
-    if (error?.code === "23505") return;
-    if (error) throw error;
+    await api.post("/newsletter", { email: email.trim().toLowerCase() });
   };
 
   const signOut = async () => {
-    const { error } = await supabase.auth.signOut();
-    if (error) throw error;
-    setAuthUser(null);
-    setCart([]);
-    setWishlist([]);
-    setProfile(null);
+    try {
+      await api.post("/auth/logout");
+    } finally {
+      resetUser();
+    }
   };
 
   const isWishlisted = (id) => wishlist.some((item) => item.id === id);

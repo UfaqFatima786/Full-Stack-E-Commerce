@@ -1,81 +1,65 @@
-import mongoose from "mongoose";
-import productModel from "../models/products.model.js";
-import userModel from "../models/users.model.js";
+import Product from "../models/product.model.js";
+import CartItem from "../models/cartItem.model.js";
+import ApiError from "../utils/ApiError.js";
+import asyncHandler from "../utils/asyncHandler.js";
+import { objectId, positiveInt } from "../utils/validate.js";
 
-function calculateCartTotal(cart) {
-    if (cart.some(item => !Number.isFinite(item.product?.price))) {
-        return null
-    }
-    return cart.reduce((total, item) => total + item.product.price * item.quantity, 0)
+// Same shape the client builds from Supabase: [{ product_id, quantity, products: {...} }]
+export async function buildCart(userId) {
+  const rows = await CartItem.find({ user_id: userId }).sort({ created_at: 1 }).populate("product_id");
+  const items = rows
+    .filter((r) => r.product_id) // product deleted
+    .map((r) => ({ product_id: String(r.product_id._id), quantity: r.quantity, products: r.product_id }));
+  const total = items.reduce((sum, i) => sum + i.products.price * i.quantity, 0);
+  return { items, count: items.reduce((n, i) => n + i.quantity, 0), total };
 }
 
-async function addToCart(req, res) {
-    try {
-        const { productId } = req.body
-        const quantity = Number(req.body.quantity) || 1
+// GET /api/cart
+export const getCart = asyncHandler(async (req, res) => res.json(await buildCart(req.user._id)));
 
-        if (!mongoose.Types.ObjectId.isValid(productId)) {
-            return res.status(400).json({ message: "Invalid Product Id" })
-        }
-        if (quantity < 1) {
-            return res.status(400).json({ message: "Quantity must be a positive integer" })
-        }
-        const product = await productModel.findById(productId)
-        if (!product) {
-            return res.status(400).json({ message: "Product not found" })
+// POST /api/cart/items  { product_id, quantity=1 }  -> adds to existing quantity
+export const addToCart = asyncHandler(async (req, res) => {
+  const productId = objectId(req.body.product_id ?? req.body.productId, "product id");
+  const quantity = req.body.quantity === undefined ? 1 : positiveInt(req.body.quantity);
 
-        }
-        const user = await userModel.findById(req.user.id)
-        if (!user) {
-            return res.status(400).json({ message: "User not found" })
-        }
+  const product = await Product.findById(productId);
+  if (!product || !product.is_active) throw new ApiError(400, "This product is no longer available.");
 
-        const cartItem = user.cart.find(item => item.product.toString() === productId)
-        if (cartItem) {
-            cartItem.quantity += quantity
-        } else {
-            user.cart.push({ product: productId, quantity })
-        }
-        await user.save()
+  const existing = await CartItem.findOne({ user_id: req.user._id, product_id: productId });
+  if ((existing?.quantity || 0) + quantity > product.stock) {
+    throw new ApiError(400, "Requested quantity is greater than available stock.");
+  }
 
-        const updatedUser = await userModel.findById(user._id).select("cart").populate("cart.product", "name desc image price")
+  await CartItem.findOneAndUpdate(
+    { user_id: req.user._id, product_id: productId },
+    { $inc: { quantity } },
+    { upsert: true, new: true, setDefaultsOnInsert: true },
+  );
+  res.status(201).json({ message: "Added to cart.", ...(await buildCart(req.user._id)) });
+});
 
-        return res.status(200).json({ message: "Product Added to cart", cart: updatedUser.cart, totalPrice: calculateCartTotal(updatedUser.cart) })
+// PATCH /api/cart/items/:productId  { quantity }  -> sets quantity
+export const updateCartItem = asyncHandler(async (req, res) => {
+  const productId = objectId(req.params.productId, "product id");
+  const quantity = positiveInt(req.body.quantity);
 
-    } catch (error) {
-        return res.status(400).json({ message: "Failed to Add to cart", error: error.message })
-    }
-}
+  const product = await Product.findById(productId);
+  if (!product || !product.is_active) throw new ApiError(400, "This product is no longer available.");
+  if (quantity > product.stock) throw new ApiError(400, "Requested quantity is greater than available stock.");
 
-async function getCart(req, res) {
-    const user = await userModel.findById(req.user.id).select("cart").populate("cart.product", "name desc image price")
-    if (!user) {
-        return res.status(400).json({ message: "User not found" })
-    }
-    return res.status(200).json({ cart: user.cart, totalPrice: calculateCartTotal(user.cart) })
+  const item = await CartItem.findOneAndUpdate({ user_id: req.user._id, product_id: productId }, { quantity }, { new: true });
+  if (!item) throw new ApiError(404, "Item is not in your cart.");
+  res.json(await buildCart(req.user._id));
+});
 
-}
+// DELETE /api/cart/items/:productId
+export const removeFromCart = asyncHandler(async (req, res) => {
+  await CartItem.deleteOne({ user_id: req.user._id, product_id: objectId(req.params.productId, "product id") });
+  res.json({ message: "Removed from cart.", ...(await buildCart(req.user._id)) });
+});
 
-async function removeFromCart(req, res) {
-    try {
-        const { productId } = req.params
-        if (!mongoose.Types.ObjectId.isValid(productId)) {
-            return res.status(400).json({ message: "Invalid Product Id" })
-        }
-
-        const user = await userModel.findById(req.user.id)
-        if (!user) {
-            return res.status(400).json({ message: "User not found" })
-        }
-
-        user.cart = user.cart.filter(item => item.product.toString() !== productId)
-        await user.save()
-
-        const updatedUser = await userModel.findById(user._id).select("cart").populate("cart.product", "name desc image price")
-        return res.status(200).json({ message: "Product removed from cart", cart: updatedUser.cart, totalPrice: calculateCartTotal(updatedUser.cart) })
-    } catch (error) {
-        return res.status(400).json({ message: "Failed to remove from cart", error: error.message })
-    }
-}
-
-export { addToCart, getCart, removeFromCart }
+// DELETE /api/cart
+export const clearCart = asyncHandler(async (req, res) => {
+  await CartItem.deleteMany({ user_id: req.user._id });
+  res.json({ items: [], count: 0, total: 0 });
+});

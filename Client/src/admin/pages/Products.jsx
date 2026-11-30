@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pencil, Plus, Search, Trash2, Upload, X } from "lucide-react";
 import Swal from "../../lib/alerts";
-import { supabase } from "../../lib/supabase";
+import { api } from "../../lib/api";
 import { money } from "../utils";
-
-const BUCKET = "product-images";
 
 const emptyForm = {
   name: "",
@@ -27,12 +25,12 @@ export default function Products() {
   const [uploading, setUploading] = useState(false);
 
   const load = useCallback(async () => {
-    const { data, error: loadError } = await supabase
-      .from("products")
-      .select("*")
-      .order("created_at", { ascending: false });
-    if (loadError) setError(loadError.message);
-    else setProducts(data);
+    try {
+      const { products: data } = await api.get("/admin/products");
+      setProducts(data);
+    } catch (loadError) {
+      setError(loadError.message);
+    }
     setLoading(false);
   }, []);
 
@@ -83,19 +81,15 @@ export default function Products() {
     }
 
     setUploading(true);
-    const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
-    const path = `${crypto.randomUUID()}.${ext}`;
-    const { error: uploadError } = await supabase.storage
-      .from(BUCKET)
-      .upload(path, file, { contentType: file.type });
-    setUploading(false);
-
-    if (uploadError) {
+    try {
+      const body = new FormData();
+      body.append("image", file);
+      const { image_url } = await api.upload("/admin/uploads", body);
+      setField("image_url", image_url);
+    } catch (uploadError) {
       Swal.fire("Upload failed", uploadError.message, "error");
-      return;
     }
-    const { data } = supabase.storage.from(BUCKET).getPublicUrl(path);
-    setField("image_url", data.publicUrl);
+    setUploading(false);
   };
 
   const save = async (event) => {
@@ -115,31 +109,29 @@ export default function Products() {
       stock,
       image_url: form.image_url.trim() || null,
       is_active: form.is_active,
-      updated_at: new Date().toISOString(),
     };
 
     setSaving(true);
-    const { error: saveError } =
-      editing === "new"
-        ? await supabase.from("products").insert(payload)
-        : await supabase.from("products").update(payload).eq("id", editing.id);
-    setSaving(false);
-
-    if (saveError) {
+    try {
+      if (editing === "new") await api.post("/admin/products", payload);
+      else await api.patch(`/admin/products/${editing.id}`, payload);
+    } catch (saveError) {
+      setSaving(false);
       Swal.fire("Save failed", saveError.message, "error");
       return;
     }
+    setSaving(false);
     setEditing(null);
     await load();
   };
 
   const toggleActive = async (product) => {
-    const { error: toggleError } = await supabase
-      .from("products")
-      .update({ is_active: !product.is_active, updated_at: new Date().toISOString() })
-      .eq("id", product.id);
-    if (toggleError) Swal.fire("Update failed", toggleError.message, "error");
-    else load();
+    try {
+      await api.patch(`/admin/products/${product.id}`, { is_active: !product.is_active });
+      load();
+    } catch (toggleError) {
+      Swal.fire("Update failed", toggleError.message, "error");
+    }
   };
 
   const remove = async (product) => {
@@ -152,9 +144,12 @@ export default function Products() {
     });
     if (!isConfirmed) return;
 
-    const { error: deleteError } = await supabase.from("products").delete().eq("id", product.id);
-    if (deleteError) Swal.fire("Delete failed", deleteError.message, "error");
-    else load();
+    try {
+      await api.delete(`/admin/products/${product.id}`);
+      load();
+    } catch (deleteError) {
+      Swal.fire("Delete failed", deleteError.message, "error");
+    }
   };
 
   return (

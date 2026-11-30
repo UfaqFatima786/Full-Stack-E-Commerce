@@ -1,24 +1,31 @@
 {
-  "name": "class3",
-  "version": "1.0.0",
-  "description": "",
-  "license": "ISC",
-  "author": "",
+  "name": "little-princess-server",
+  "version": "2.0.0",
+  "description": "Express + MongoDB backend for the Little Princess frock e-commerce client",
+  "private": true,
   "type": "module",
   "main": "server.js",
+  "engines": { "node": ">=20" },
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "start": "nodemon server.js"
+    "start": "node server.js",
+    "dev": "nodemon server.js",
+    "seed": "node scripts/seed.js",
+    "make-admin": "node scripts/make-admin.js"
   },
   "dependencies": {
     "@imagekit/nodejs": "^7.12.1",
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
+    "dotenv": "^17.2.3",
     "express": "^5.2.1",
+    "express-rate-limit": "^8.1.0",
+    "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.11.1",
-    "multer": "^2.4.0",
+    "multer": "^2.4.0"
+  },
+  "devDependencies": {
     "nodemon": "^3.1.14"
   }
 }
