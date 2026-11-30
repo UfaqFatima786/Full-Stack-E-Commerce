@@ -15,6 +15,8 @@ Make an admin: register on the site, then `npm run make-admin -- you@example.com
 Auth: send `Authorization: Bearer <token>` (returned by register/login) — an httpOnly cookie is also set.
 
 ## API (`/api`)
+`GET /` returns an API status message; `GET /api/health` is the health check.
+
 | | Endpoint | Notes |
 |---|---|---|
 | Auth | `POST /auth/register` `{name,email,password}` · `POST /auth/login` · `POST /auth/logout` · `GET/PATCH /auth/me` · `PATCH /auth/password` | |
