@@ -50,7 +50,7 @@ The project is developed using React's component-based architecture, making the 
 The store talks to the Express + MongoDB server in `../Server` (no Supabase).
 
 1. Start the server (see `../Server/README.md`): `npm install`, fill `.env`, `npm run seed`, `npm run dev`.
-2. Copy `.env.example` to `.env` and set `VITE_API_URL` (default `http://localhost:3000/api`).
+2. Copy `.env.example` to `.env` and set `VITE_API_URL` (backend URL; `/api` is added automatically if omitted).
 3. `npm install && npm run dev` here, then open the site. Add the client URL to `CLIENT_URL` in the server `.env`.
 4. Admin panel: register an account, run `npm run make-admin -- your@email.com` in `Server`, then visit `/admin`.
 

@@ -13,8 +13,11 @@ export default {
   mongoUri: process.env.MONGODB_URI,
   jwtSecret: process.env.JWT_SECRET,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || "7d",
-  clientOrigins: (process.env.CLIENT_URL || "http://localhost:5173")
-    .split(",").map((s) => s.trim()).filter(Boolean),
+  clientOrigins: [...new Set([
+    ...(process.env.CLIENT_URL || "http://localhost:5173")
+      .split(",").map((s) => s.trim()).filter(Boolean),
+    "https://full-stack-e-commerce-422x.vercel.app",
+  ])],
   imagekitKey: process.env.IMAGEKIT_PRIVATE_KEY || "",
   freeShippingThreshold: Number(process.env.FREE_SHIPPING_THRESHOLD) || 5000,
   shippingFee: process.env.SHIPPING_FEE !== undefined ? Number(process.env.SHIPPING_FEE) : 200,

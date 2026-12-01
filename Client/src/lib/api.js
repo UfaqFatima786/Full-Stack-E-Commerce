@@ -1,5 +1,6 @@
 // Thin client for the Express/MongoDB server (see /Server).
-const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:3000/api").replace(/\/$/, "");
+const configuredApiUrl = (import.meta.env.VITE_API_URL || "http://localhost:3000").replace(/\/+$/, "");
+const API_URL = configuredApiUrl.endsWith("/api") ? configuredApiUrl : `${configuredApiUrl}/api`;
 const TOKEN_KEY = "lp_token";
 
 export const getToken = () => {
