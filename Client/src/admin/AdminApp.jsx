@@ -13,23 +13,34 @@ import "./admin.css";
 export default function AdminApp() {
   const [state, setState] = useState({ loading: true, user: null, isAdmin: false });
 
-  const checkRole = useCallback(async () => {
+  const fetchRole = useCallback(async () => {
     if (!getToken()) {
-      setState({ loading: false, user: null, isAdmin: false });
-      return;
+      return { loading: false, user: null, isAdmin: false };
     }
     try {
       const { user } = await api.get("/auth/me");
-      setState({ loading: false, user, isAdmin: user.role === "admin" });
+      return { loading: false, user, isAdmin: user.role === "admin" };
     } catch (error) {
       if (error.status === 401) setToken(null);
-      setState({ loading: false, user: null, isAdmin: false });
+      return { loading: false, user: null, isAdmin: false };
     }
   }, []);
 
+  const checkRole = useCallback(async () => {
+    setState(await fetchRole());
+  }, [fetchRole]);
+
   useEffect(() => {
-    checkRole();
-  }, [checkRole]);
+    let active = true;
+    const initialize = async () => {
+      const nextState = await fetchRole();
+      if (active) setState(nextState);
+    };
+    void initialize();
+    return () => {
+      active = false;
+    };
+  }, [fetchRole]);
 
   const signOut = async () => {
     try { await api.post("/auth/logout"); } catch { /* ignore */ }

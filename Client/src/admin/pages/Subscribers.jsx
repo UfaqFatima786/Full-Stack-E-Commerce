@@ -10,12 +10,14 @@ export default function Subscribers() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const fetchSubscribers = useCallback(() => api.get("/admin/subscribers"), []);
+
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
 
     try {
-      const { subscribers } = await api.get("/admin/subscribers");
+      const { subscribers } = await fetchSubscribers();
       setRows(subscribers || []);
     } catch (loadError) {
       setError(loadError.message);
@@ -23,11 +25,28 @@ export default function Subscribers() {
     }
 
     setLoading(false);
-  }, []);
+  }, [fetchSubscribers]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    let active = true;
+    const initialize = async () => {
+      try {
+        const { subscribers } = await fetchSubscribers();
+        if (active) setRows(subscribers || []);
+      } catch (loadError) {
+        if (active) {
+          setError(loadError.message);
+          setRows([]);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void initialize();
+    return () => {
+      active = false;
+    };
+  }, [fetchSubscribers]);
 
   const remove = async (row) => {
     const { isConfirmed } = await Swal.fire({

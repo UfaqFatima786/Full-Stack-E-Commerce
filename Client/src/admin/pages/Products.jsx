@@ -24,19 +24,35 @@ export default function Products() {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
 
+  const fetchProducts = useCallback(() => api.get("/admin/products"), []);
+
   const load = useCallback(async () => {
     try {
-      const { products: data } = await api.get("/admin/products");
+      const { products: data } = await fetchProducts();
       setProducts(data);
     } catch (loadError) {
       setError(loadError.message);
     }
     setLoading(false);
-  }, []);
+  }, [fetchProducts]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    let active = true;
+    const initialize = async () => {
+      try {
+        const { products: data } = await fetchProducts();
+        if (active) setProducts(data);
+      } catch (loadError) {
+        if (active) setError(loadError.message);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void initialize();
+    return () => {
+      active = false;
+    };
+  }, [fetchProducts]);
 
   const categories = useMemo(
     () => [...new Set(products.map((p) => p.category).filter(Boolean))].sort(),

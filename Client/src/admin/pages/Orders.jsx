@@ -14,19 +14,35 @@ export default function Orders() {
   const [draft, setDraft] = useState({ order_status: "pending", payment_status: "pending" });
   const [saving, setSaving] = useState(false);
 
+  const fetchOrders = useCallback(() => api.get("/admin/orders"), []);
+
   const load = useCallback(async () => {
     try {
-      const { orders: data } = await api.get("/admin/orders");
+      const { orders: data } = await fetchOrders();
       setOrders(data);
     } catch (loadError) {
       setError(loadError.message);
     }
     setLoading(false);
-  }, []);
+  }, [fetchOrders]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    let active = true;
+    const initialize = async () => {
+      try {
+        const { orders: data } = await fetchOrders();
+        if (active) setOrders(data);
+      } catch (loadError) {
+        if (active) setError(loadError.message);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void initialize();
+    return () => {
+      active = false;
+    };
+  }, [fetchOrders]);
 
   const open = async (order) => {
     setSelected(order);
