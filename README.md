@@ -172,7 +172,7 @@ Deployment requires:
 
 ## 👩‍💻 Developer
 
-**Syeda Ufaq Fatima**
+**Ufaq Fatima**
 
 Frontend & Full-Stack Web Developer
 
@@ -181,4 +181,4 @@ Frontend & Full-Stack Web Developer
 
 ⭐ If you like this project, consider giving it a star!
 
-**Built with ❤️ by Syeda Ufaq Fatima**
+**Built with ❤️ by Ufaq Fatima**
